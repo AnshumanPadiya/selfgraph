@@ -3567,6 +3567,32 @@ function runStart(versions: readonly (Relation | Preference)[]): Date {
 }
 
 /**
+ * Find the explicit scheduled end of the latest retired stretch, before contradiction adjustments.
+ *
+ * @param versions (readonly Relation[]): all revisions of the relation.
+ * @return (Relation | null): the explicitly ended revision, if still part of this stretch.
+ */
+function scheduledExplicitEnd(versions: readonly Relation[]): Relation | null {
+  const ordered = [...versions].sort((a, b) => b.revision - a.revision);
+  let explicit: Relation | null = null;
+  for (let index = 0; index < ordered.length; index++) {
+    const version = ordered[index]!;
+    const end = version.invalidated_at;
+    const known = version.invalidated_known_at;
+    if (end === null) break;
+    if (index) {
+      const newer = epochMicros(effectiveTime(ordered[index - 1]!));
+      if (newer >= epochMicros(end) && newer !== epochMicros(effectiveTime(version))) break;
+    }
+    if (version.invalidated_by === null && known !== null && epochMicros(end) > epochMicros(known)) {
+      if (explicit !== null && epochMicros(explicit.invalidated_at!) !== epochMicros(end)) break;
+      explicit = version;
+    }
+  }
+  return explicit;
+}
+
+/**
  * Compare two (rank, id) pairs, older first.
  *
  * @param a (readonly [Rank, string]): the first pair.
@@ -3637,7 +3663,7 @@ export class Contradictions {
    * @param caps (ReadonlyMap<string, RelationCap>): the max_count limits by normalized relation type and alias.
    * @param mode (string): "warn" keeps both relations of a conflict, "supersede" retires the older ones, "strict" throws ValidationError.
    * @param current (Iterable<Relation>): the stored current relations at the constrained endpoints.
-   * @param history (Iterable<Relation>): the newest version of each relation a contradiction retired there.
+   * @param history (Iterable<Relation>): the newest versions retired by contradictions or explicit ends there.
    * @param versions (ReadonlyMap<string, readonly Relation[]>): every stored version of those relations by id.
    */
   constructor(
@@ -3649,6 +3675,7 @@ export class Contradictions {
   ) {
     for (const [rid, found] of versions) this.versions.set(rid, [...found]);
     for (const rel of history) {
+      if (rel.certified_at !== null) this.certified.add(rel.id);
       this.times.set(rel.id, effectiveTime(rel));
       if (rel.invalidated_by !== null && rel.invalidated_at !== null) {
         this.ended.set(rel.id, [rel.invalidated_by, rel.invalidated_at]);
@@ -3673,7 +3700,8 @@ export class Contradictions {
    * Order a relation by effective time, then a current or restoring version by write time, and record when it began.
    *
    * A restored version ranks by its earliest stored write time, so a pointer revision added when its retirer is
-   * deleted does not move it ahead of a relation written later.
+   * deleted does not move it ahead of a relation written later. The rank uses the newest statement's
+   * effective time even if it has a scheduled end; the stretch start is only for validity windows.
    *
    * @param version (Relation): the relation version.
    * @param restored (boolean): whether a retired version is being restored as current.
@@ -3682,13 +3710,16 @@ export class Contradictions {
   rank(version: Relation, restored = false): Rank {
     const found = [...(this.versions.get(version.id) ?? []).filter((v) => v.revision < version.revision), version];
     this.versions.set(version.id, found);
-    this.starts.set(version.id, runStart(found));
+    const explicit = scheduledExplicitEnd(found);
+    const stretch = explicit === null ? found : found.filter((v) => v.revision <= explicit.revision);
+    this.starts.set(version.id, runStart(stretch));
     const written = restored
       ? found.reduce(
           (min, v) => (epochMicros(v.created_at) < epochMicros(min) ? v.created_at : min),
           version.created_at,
         )
       : version.created_at;
+    if (version.is_current) this.ended.delete(version.id);
     return rankOf(version, restored, written);
   }
 
@@ -3756,8 +3787,28 @@ export class Contradictions {
   ): [string, Date] {
     const by = newer[limit - 1]![1];
     const effective = this.times.get(by)!;
+    return this.overlapBefore(newer, limit, old, windows, effective) ?? [by, effective];
+  }
+
+  /**
+   * Find the first time enough newer relations held the slot before an exclusive end.
+   *
+   * @param newer (Array<[Rank, string]>): the newer relations' ranks and ids, oldest first.
+   * @param limit (number): the endpoint's max_count.
+   * @param old (string): the relation that may be displaced.
+   * @param windows (ReadonlyMap<string, Array<[Date, Date | null]>>): validity windows at the endpoint.
+   * @param effective (Date): the exclusive end of the search.
+   * @return ([string, Date] | null): the displacing relation and time, or null without an overlap.
+   */
+  private overlapBefore(
+    newer: Array<[Rank, string]>,
+    limit: number,
+    old: string,
+    windows: ReadonlyMap<string, Array<[Date, Date | null]>>,
+    effective: Date,
+  ): [string, Date] | null {
     const since = this.starts.get(old);
-    if (since === undefined || epochMicros(since) >= epochMicros(effective)) return [by, effective];
+    if (since === undefined || epochMicros(since) >= epochMicros(effective)) return null;
 
     const sinceUs = epochMicros(since);
     const effectiveUs = epochMicros(effective);
@@ -3821,7 +3872,7 @@ export class Contradictions {
       }
     }
 
-    return [by, effective];
+    return null;
   }
 
   /**
@@ -3991,23 +4042,44 @@ export class Contradictions {
       }
       for (const rid of this.past.get(key)?.keys() ?? []) {
         const newer = this.newer(facts, rid);
+        if (newer.length < limit) continue;
         const ended = retired.get(rid) ?? this.ended.get(rid);
-        if (ended === undefined || newer.length < limit) continue;
-        const [by, at] = this.sharedDisplacement(
-          rid,
-          ended[0],
-          this.displacedAt(newer, limit, rid, windows),
-          key,
-          retired,
-        );
-        if (
-          (by !== ended[0] || epochMicros(at) !== epochMicros(ended[1])) &&
-          (facts.has(ended[0]) || epochMicros(at) < epochMicros(ended[1]))
-        ) {
-          retired.set(rid, [by, at]);
-          this.ended.set(rid, [by, at]);
-          windows.set(rid, this.factWindows(rid, retired));
+        let displaced: [string, Date] | null;
+        if (ended === undefined) {
+          const last = this.versions.get(rid)?.at(-1);
+          if (last === undefined) continue;
+          const { invalidated_at: until, invalidated_known_at: known } = last;
+          if (until === null || known === null || epochMicros(until) <= epochMicros(known)) continue;
+          displaced = this.overlapBefore(newer, limit, rid, windows, until);
+          if (displaced === null) continue;
+          if (this.certified.has(rid)) {
+            slots.push(
+              insertWarning(
+                "certified_kept",
+                `relation ${rid} is certified, so it stays current beside newer ${canonical} relations at ${side} ` +
+                  `entity ${endpoint} (max_count ${limit})`,
+              ),
+            );
+            continue;
+          }
+          if (!retired.has(rid)) slots.push(rid);
+          const keeper = displaced[0];
+          why.set(rid, [key, limit, keeper, facts.get(keeper)![0] === facts.get(rid)![0]]);
+        } else {
+          displaced = this.sharedDisplacement(
+            rid,
+            ended[0],
+            this.displacedAt(newer, limit, rid, windows),
+            key,
+            retired,
+          );
+          const [by, at] = displaced;
+          if (by === ended[0] && epochMicros(at) === epochMicros(ended[1])) continue;
+          if (!facts.has(ended[0]) && epochMicros(at) >= epochMicros(ended[1])) continue;
         }
+        retired.set(rid, displaced);
+        this.ended.set(rid, displaced);
+        windows.set(rid, this.factWindows(rid, retired));
       }
     }
     const warnings: InsertWarning[] = [];
@@ -4471,6 +4543,7 @@ export async function resettleEndpoints(
   }
   const rows: EdgeWrite[] = [];
   const starts = new Map<string, Date>();
+  const explicitEnds = new Map<string, Date>();
   for (const edge of stale) {
     const rel = relationOf(edge);
     const start = [
@@ -4478,6 +4551,9 @@ export async function resettleEndpoints(
       ...slotsOf(edge).map(([slot]) => until.get(JSON.stringify(slot))),
     ].reduce<Date>((a, b) => (b && b > a ? b : a), effectiveTime(rel));
     starts.set(rel.id, start);
+    const history = every.get(rel.id) ?? (await typedEdgeVersions(runner, ns, rel.id, isRelationType));
+    const explicit = scheduledExplicitEnd(history.map(relationOf))?.invalidated_at ?? null;
+    if (explicit !== null) explicitEnds.set(rel.id, explicit);
     if (ended.has(rel.id)) continue;
     const props = inPlace
       ? { ...edge.props, is_current: true, invalidated_at: null, invalidated_by: null, invalidated_known_at: null }
@@ -4491,12 +4567,23 @@ export async function resettleEndpoints(
           is_current: true,
           source_count: rel.source_count,
         });
+    if (explicit !== null)
+      Object.assign(props, {
+        is_current: false,
+        invalidated_at: toIso(explicit),
+        invalidated_by: null,
+        invalidated_known_at: toIso(at),
+      });
     rows.push([edge.type, edge.from_id, edge.to_id, props]);
   }
   let restored = rows.length;
   rows.push(...older.values());
-  for (const [rid, [by, when]] of ended) {
+  for (const [rid, [retirer, displacedAt]] of ended) {
     const edge = read.get(rid)!;
+    const explicit = explicitEnds.get(rid);
+    const keepExplicit = explicit !== undefined && epochMicros(explicit) <= epochMicros(displacedAt);
+    const by = keepExplicit ? null : retirer;
+    const when = keepExplicit ? explicit! : displacedAt;
     if (by === edge.props.invalidated_by && toIso(when) === edge.props.invalidated_at) continue;
     const gone = retiredEdge(edge, by, when, at, inPlace);
     const start = starts.get(rid);
@@ -5887,6 +5974,39 @@ function asKnown<T extends Relation | Preference>(version: T, known: Date | null
 }
 
 /**
+ * Find the first known retirement, including adjustments to a scheduled explicit end.
+ *
+ * @param ordered (readonly T[]): known versions in revision order.
+ * @param picked (T): the selected effective revision.
+ * @param known (Date | null): the time read on the knowledge axis.
+ * @return (T | null): the applicable retirement revision.
+ */
+function knownRetirement<T extends Relation | Preference>(
+  ordered: readonly T[],
+  picked: T,
+  known: Date | null,
+): T | null {
+  let retirement: T | null = null;
+  let scheduled = false;
+  for (const version of ordered) {
+    if (version.revision < picked.revision) continue;
+    const ended = version.invalidated_at;
+    if (
+      retirement !== null &&
+      (!scheduled || epochMicros(effectiveTime(version)) !== epochMicros(effectiveTime(retirement)) || ended === null)
+    )
+      break;
+    if (ended === null || !knownBy(version.invalidated_known_at, known)) continue;
+    if (retirement === null) {
+      const stamp = version.invalidated_known_at;
+      scheduled = version.invalidated_by === null && stamp !== null && epochMicros(ended) > epochMicros(stamp);
+    }
+    retirement = version;
+  }
+  return retirement;
+}
+
+/**
  * Pick the version of a relation or preference that was valid at a point in time.
  *
  * The picked version is the highest revision whose effective time is at or before asOf.valid, so a later write
@@ -5911,14 +6031,8 @@ export function versionAsOf<T extends Relation | Preference>(versions: Iterable<
     if (epochMicros(effectiveTime(version)) <= at) picked = version;
   }
   if (picked === null) return null;
-  for (const version of ordered) {
-    const rel = version as Partial<Relation>;
-    const ended = rel.invalidated_at ?? null;
-    if (version.revision >= picked.revision && ended && knownBy(rel.invalidated_known_at ?? null, asOf.known)) {
-      if (epochMicros(ended) <= at) return null;
-      break;
-    }
-  }
+  const retirement = knownRetirement(ordered, picked, asOf.known);
+  if (retirement?.invalidated_at != null && epochMicros(retirement.invalidated_at) <= at) return null;
   if (asOf.known === null) return picked;
   const held = picked as Partial<Relation>;
   const update: Partial<Relation> = { is_current: picked.revision === ordered.at(-1)!.revision };
@@ -5992,21 +6106,15 @@ function retiredAsOf<T extends Relation | Preference>(versions: readonly T[], as
   for (const version of ordered) {
     if (epochMicros(effectiveTime(version)) <= at) picked = version;
   }
-  for (const version of ordered) {
-    const ended = version.invalidated_at;
-    if (version.revision < picked.revision || !ended || !knownBy(version.invalidated_known_at, asOf.known)) {
-      continue;
-    }
-    if (epochMicros(ended) > at) return null;
-    return {
-      ...picked,
-      is_current: false,
-      invalidated_at: ended,
-      invalidated_by: version.invalidated_by,
-      invalidated_known_at: version.invalidated_known_at,
-    };
-  }
-  return null;
+  const retirement = knownRetirement(ordered, picked, asOf.known);
+  if (retirement?.invalidated_at == null || epochMicros(retirement.invalidated_at) > at) return null;
+  return {
+    ...picked,
+    is_current: false,
+    invalidated_at: retirement.invalidated_at,
+    invalidated_by: retirement.invalidated_by,
+    invalidated_known_at: retirement.invalidated_known_at,
+  };
 }
 
 /**
@@ -6825,9 +6933,25 @@ export async function endRelation(
   const newest = newestEdge(await typedEdgeVersions(runner, ns, rid, isRelationType))!;
   const count = counts.get(rid);
   const edge = count === undefined ? newest : { ...newest, props: { ...newest.props, source_count: count } };
-  const [ended] = await retireRelations(runner, ns, [[edge, null, when]], known);
+  const { invalidated_by: retiredBy, invalidated_at: retiredAt } = current;
+  let ended: Relation;
+  if (retiredBy !== null && !bySource(retiredBy) && retiredAt !== null && epochMicros(retiredAt) < epochMicros(when)) {
+    const explicit = retiredEdge(edge, null, when, known);
+    const bounded = retiredEdge(explicit, retiredBy, retiredAt, known);
+    const rows: EdgeWrite[] = [explicit, bounded].map((e) => [e.type, e.from_id, e.to_id, e.props]);
+    precheckEdges(runner, ns, L_ENTITY, L_ENTITY, rows);
+    await schedule(
+      runner,
+      ns,
+      rows.map((row) => row[3]),
+    );
+    await runner.createEdges(ns, L_ENTITY, L_ENTITY, rows);
+    ended = relationOf(bounded);
+  } else {
+    ended = (await retireRelations(runner, ns, [[edge, null, when]], known))[0]!;
+  }
   await writeEvidence(runner, ns, records, known);
-  return ended!;
+  return ended;
 }
 
 /**

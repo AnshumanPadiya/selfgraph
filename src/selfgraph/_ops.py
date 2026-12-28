@@ -3608,6 +3608,31 @@ def _run_start(versions: Iterable[Relation | Preference]) -> datetime:
     return start
 
 
+def _scheduled_explicit_end(versions: Iterable[Relation]) -> Relation | None:
+    """Find the explicit scheduled end of the latest retired stretch, before any contradiction adjustments.
+
+    @param versions (Iterable[Relation]): all revisions of the relation.
+    @return (Relation | None): the explicitly ended revision, if still part of this stretch.
+    """
+    ordered = sorted(versions, key=lambda v: v.revision, reverse=True)
+    explicit = None
+    for index, version in enumerate(ordered):
+        end, known = version.invalidated_at, version.invalidated_known_at
+        if end is None:
+            break
+        if (
+            index
+            and effective_time(ordered[index - 1]) >= end
+            and effective_time(ordered[index - 1]) != effective_time(version)
+        ):
+            break
+        if version.invalidated_by is None and known is not None and end > known:
+            if explicit is not None and explicit.invalidated_at != end:
+                break
+            explicit = version
+    return explicit
+
+
 def _cap_slots(
     caps: Mapping[str, RelationCap], rtype: str, from_entity: str, to_entity: str
 ) -> list[tuple[tuple[str, str, str], int]]:
@@ -3665,7 +3690,7 @@ class Contradictions:
         @param mode (str): "warn" keeps both relations of a conflict, "supersede" retires the older ones, "strict"
             raises ValidationError.
         @param current (Iterable[Relation]): the stored current relations at the constrained endpoints.
-        @param history (Iterable[Relation]): the newest version of each relation a contradiction retired there.
+        @param history (Iterable[Relation]): the newest versions retired by contradictions or explicit ends there.
         @param versions (Mapping[str, Iterable[Relation]] | None): every stored version of those relations by id.
         """
         self._caps = caps
@@ -3680,6 +3705,8 @@ class Contradictions:
         self._dirty: dict[tuple[str, str, str], int] = {}
         self._certified = {rel.id for rel in current if rel.certified_at is not None}
         for rel in history:
+            if rel.certified_at is not None:
+                self._certified.add(rel.id)
             if rel.invalidated_by is not None and rel.invalidated_at is not None:
                 self._ended[rel.id] = (rel.invalidated_by, rel.invalidated_at)
             for key, _ in _cap_slots(self._caps, rel.type, rel.from_entity, rel.to_entity):
@@ -3692,7 +3719,8 @@ class Contradictions:
         """Order a relation by effective time, then write time when current or restoring, and record its start.
 
         A restored version ranks by its earliest stored write time, so a pointer revision added when its retirer is
-        deleted does not move it ahead of a relation written later.
+        deleted does not move it ahead of a relation written later. The rank uses the newest statement's
+        effective time even if it has a scheduled end; the stretch start is only for validity windows.
 
         @param version (Relation): the relation version.
         @param restored (bool): whether a retired version is being restored as current.
@@ -3700,9 +3728,13 @@ class Contradictions:
         """
         found = [v for v in self._versions.get(version.id, ()) if v.revision < version.revision] + [version]
         self._versions[version.id] = found
-        self._starts[version.id] = _run_start(found)
+        explicit = _scheduled_explicit_end(found)
+        stretch = found if explicit is None else [v for v in found if v.revision <= explicit.revision]
+        self._starts[version.id] = _run_start(stretch)
         written = version.is_current or restored
         when = min(aware(v.created_at) for v in found) if restored else aware(version.created_at)
+        if version.is_current:
+            self._ended.pop(version.id, None)
         return (effective_time(version), when if written else _NEVER)
 
     def _fact_windows(
@@ -3765,9 +3797,28 @@ class Contradictions:
         """
         by = newer[limit - 1][1]
         at = newer[limit - 1][0][0]
+        return self._overlap_before(newer, limit, old, windows, at) or (by, at)
+
+    def _overlap_before(
+        self,
+        newer: list[tuple[tuple, str]],
+        limit: int,
+        old: str,
+        windows: Mapping[str, list[tuple[datetime, datetime | None]]],
+        at: datetime,
+    ) -> tuple[str, datetime] | None:
+        """Find the first time enough newer relations held the slot before an exclusive end.
+
+        @param newer (list[tuple[tuple, str]]): the newer relations' ranks and ids, oldest first.
+        @param limit (int): the endpoint's max_count.
+        @param old (str): the relation that may be displaced.
+        @param windows (Mapping[str, list[tuple[datetime, datetime | None]]]): validity windows at the endpoint.
+        @param at (datetime): the exclusive end of the search.
+        @return (tuple[str, datetime] | None): the displacing relation and time, or None without an overlap.
+        """
         since = self._starts.get(old)
         if since is None or since >= at:
-            return by, at
+            return None
         active_ids: set[str] = set()
         for _, rid in newer:
             for s, e in windows.get(rid, ()):
@@ -3794,7 +3845,7 @@ class Contradictions:
             if len(active_ids) >= limit:
                 valid = [rid for _, rid in newer if rid in active_ids]
                 return valid[limit - 1], t
-        return by, at
+        return None
 
     def _shared_displacement(
         self,
@@ -3945,15 +3996,41 @@ class Contradictions:
                     why[old] = (key, limit, keeper, facts[keeper][0] == facts[old][0])
             for rid in self._past.get(key, {}):
                 newer = self._newer(facts, rid)
-                ended = retired.get(rid, self._ended.get(rid))
-                if ended is None or len(newer) < limit:
+                if len(newer) < limit:
                     continue
-                by, at = self._shared_displacement(
-                    rid, ended[0], self._displaced_at(newer, limit, rid, windows), key, retired
-                )
-                if (by, at) != ended and (ended[0] in facts or at < ended[1]):
-                    retired[rid] = self._ended[rid] = (by, at)
-                    windows[rid] = self._fact_windows(rid, retired)
+                ended = retired.get(rid, self._ended.get(rid))
+                if ended is None:
+                    versions = self._versions.get(rid)
+                    if not versions:
+                        continue
+                    last = versions[-1]
+                    until, known = last.invalidated_at, last.invalidated_known_at
+                    if until is None or known is None or until <= known:
+                        continue
+                    displaced = self._overlap_before(newer, limit, rid, windows, until)
+                    if displaced is None:
+                        continue
+                    if rid in self._certified:
+                        slots.append(
+                            InsertWarning(
+                                code="certified_kept",
+                                message=f"relation {rid} is certified, so it stays current beside newer {canonical} "
+                                f"relations at {side} entity {endpoint} (max_count {limit})",
+                            )
+                        )
+                        continue
+                    if rid not in retired:
+                        slots.append(rid)
+                    keeper = displaced[0]
+                    why[rid] = (key, limit, keeper, facts[keeper][0] == facts[rid][0])
+                else:
+                    displaced = self._shared_displacement(
+                        rid, ended[0], self._displaced_at(newer, limit, rid, windows), key, retired
+                    )
+                    if displaced == ended or (ended[0] not in facts and displaced[1] >= ended[1]):
+                        continue
+                retired[rid] = self._ended[rid] = displaced
+                windows[rid] = self._fact_windows(rid, retired)
         warnings: list[InsertWarning] = []
         for slot in slots:
             if not isinstance(slot, str):
@@ -4327,6 +4404,7 @@ async def resettle_endpoints(
                 until[key] = max(until.get(key, end), end)
     rows = []
     starts: dict[str, datetime] = {}
+    explicit_ends: dict[str, datetime] = {}
     for edge in stale:
         rel = _relation_of(edge)
         slots = _cap_slots(caps, edge["type"], edge["from_id"], edge["to_id"])
@@ -4336,6 +4414,13 @@ async def resettle_endpoints(
             *(until.get(k, _NEVER) for k, _ in slots),
         )
         starts[rel.id] = start
+        history = every.get(rel.id)
+        if history is None:
+            history = await _typed_edge_versions(runner, ns, rel.id, _is_relation_type)
+        scheduled_end = _scheduled_explicit_end(map(_relation_of, history))
+        explicit = scheduled_end.invalidated_at if scheduled_end is not None else None
+        if explicit is not None:
+            explicit_ends[rel.id] = explicit
         if rel.id in ended:
             continue
         if in_place:
@@ -4357,13 +4442,24 @@ async def resettle_endpoints(
                 is_current=True,
                 source_count=rel.source_count,
             )
+        if explicit is not None:
+            props.update(
+                is_current=False,
+                invalidated_at=to_iso(explicit),
+                invalidated_by=None,
+                invalidated_known_at=to_iso(at),
+            )
         rows.append((edge["type"], edge["from_id"], edge["to_id"], props))
     restored = len(rows)
     rows += older
     for rid, (by, when) in ended.items():
         edge = found[rid]
-        if (by, to_iso(when)) != (edge["props"].get("invalidated_by"), edge["props"].get("invalidated_at")):
-            gone = _retired(edge, by, when, at, in_place=in_place)
+        explicit = explicit_ends.get(rid)
+        retirer: str | None = by
+        if explicit is not None and explicit <= when:
+            retirer, when = None, explicit
+        if (retirer, to_iso(when)) != (edge["props"].get("invalidated_by"), edge["props"].get("invalidated_at")):
+            gone = _retired(edge, retirer, when, at, in_place=in_place)
             start = starts.get(rid)
             previous_end = from_iso(edge["props"].get("invalidated_at"))
             if kept and not in_place and start is not None and previous_end is not None and previous_end <= start:
@@ -5809,12 +5905,40 @@ def _as_known(version: _Version, known: datetime | None) -> _Version:
     return version.model_copy(update={"event_time": later[0].event_time, "corrections": kept})
 
 
+def _known_retirement(ordered: list[_Version], picked: _Version, known: datetime | None) -> _Version | None:
+    """Find the first known retirement, including adjustments to a scheduled explicit end.
+
+    @param ordered (list[Relation | Preference]): known versions in revision order.
+    @param picked (Relation | Preference): the selected effective revision.
+    @param known (datetime | None): the time read on the knowledge axis.
+    @return (Relation | Preference | None): the applicable retirement revision.
+    """
+    retirement = None
+    scheduled = False
+    for version in ordered:
+        if version.revision < picked.revision:
+            continue
+        ended = version.invalidated_at
+        if retirement is not None and (
+            not scheduled or effective_time(version) != effective_time(retirement) or ended is None
+        ):
+            break
+        if ended is None or not _known_by(version.invalidated_known_at, known):
+            continue
+        if retirement is None:
+            stamp = version.invalidated_known_at
+            scheduled = version.invalidated_by is None and stamp is not None and ended > stamp
+        retirement = version
+    return retirement
+
+
 def version_as_of(versions: Iterable[_Version], as_of: AsOf) -> _Version | None:
     """Pick the version of a relation or preference that was valid at a point in time.
 
     The picked version is the highest revision whose effective time is at or before as_of.valid, so a later write
     overrides earlier ones from its effective time on. It is valid unless the first invalidation recorded at or after
-    its revision happened at or before as_of.valid. With as_of.known, only the versions and invalidations written by
+    its revision happened at or before as_of.valid, including adjustments to a scheduled explicit end.
+    With as_of.known, only the versions and invalidations written by
     then count, and the picked version is shown as the graph held it then: an invalidation written later is cleared,
     its certification is the one in force then, and it is current when no newer revision and no invalidation was
     written by then.
@@ -5833,12 +5957,9 @@ def version_as_of(versions: Iterable[_Version], as_of: AsOf) -> _Version | None:
             picked = version
     if picked is None:
         return None
-    for version in ordered:
-        ended = getattr(version, "invalidated_at", None)
-        if version.revision >= picked.revision and ended and _known_by(version.invalidated_known_at, as_of.known):
-            if ended <= as_of.valid:
-                return None
-            break
+    retirement = _known_retirement(ordered, picked, as_of.known)
+    if retirement is not None and retirement.invalidated_at is not None and retirement.invalidated_at <= as_of.valid:
+        return None
     if as_of.known is None:
         return picked
     update: dict[str, Any] = {"is_current": picked.revision == ordered[-1].revision}
@@ -5924,21 +6045,17 @@ def _retired_as_of(versions: list[_Version], as_of: AsOf) -> _Version | None:
     if not ordered:
         return None
     picked = next((v for v in reversed(ordered) if effective_time(v) <= as_of.valid), ordered[-1])
-    for version in ordered:
-        ended = version.invalidated_at
-        if version.revision < picked.revision or not ended or not _known_by(version.invalidated_known_at, as_of.known):
-            continue
-        if aware(ended) > as_of.valid:
-            return None
-        return picked.model_copy(
-            update={
-                "is_current": False,
-                "invalidated_at": ended,
-                "invalidated_by": version.invalidated_by,
-                "invalidated_known_at": version.invalidated_known_at,
-            }
-        )
-    return None
+    retirement = _known_retirement(ordered, picked, as_of.known)
+    if retirement is None or retirement.invalidated_at is None or retirement.invalidated_at > as_of.valid:
+        return None
+    return picked.model_copy(
+        update={
+            "is_current": False,
+            "invalidated_at": retirement.invalidated_at,
+            "invalidated_by": retirement.invalidated_by,
+            "invalidated_known_at": retirement.invalidated_known_at,
+        }
+    )
 
 
 async def relations_as_of(
@@ -6453,7 +6570,17 @@ async def end_relation(
     edge = cast(dict, await _newest_edge(runner, ns, rid, _is_relation_type))
     if rid in counts:
         edge = {**edge, "props": {**edge["props"], "source_count": counts[rid]}}
-    [ended] = await retire_relations(runner, ns, [(edge, None, when)], known)
+    retired_by, retired_at = current.invalidated_by, current.invalidated_at
+    if retired_by is not None and not _by_source(retired_by) and retired_at is not None and retired_at < when:
+        explicit = _retired(edge, None, when, known)
+        bounded = _retired(explicit, retired_by, retired_at, known)
+        rows = [(e["type"], e["from_id"], e["to_id"], e["props"]) for e in (explicit, bounded)]
+        await _precheck_edges(runner, ns, L_ENTITY, L_ENTITY, rows)
+        await schedule(runner, ns, [props for *_, props in rows])
+        await runner.create_edges(ns, L_ENTITY, L_ENTITY, rows)
+        ended = _relation_of(bounded)
+    else:
+        [ended] = await retire_relations(runner, ns, [(edge, None, when)], known)
     await _write_evidence(runner, ns, records, known)
     return ended
 

@@ -9266,6 +9266,78 @@ export async function supersede(graph: SelfGraph): Promise<Record<string, unknow
     (await clearing.relations.list()).items.map((r) => r.id),
     [newer.id],
   );
+  const scheduled = await clearing.relations.end(newer.id, { at: "2099-01-01" });
+  await clearing.entities.create("Bob", "Person");
+  const replacement = await clearing.relations.create("person:bob", "WORKS_AT", "company:two", {
+    event_time: "2030-01-01",
+  });
+  const scheduled_end = [];
+  for (const known_at of [null, scheduled.invalidated_known_at]) {
+    const page = await clearing.relations.list({ as_of: "2031-01-01", known_at });
+    scheduled_end.push(page.items.map((r) => r.from_entity));
+  }
+  await clearing.relations.delete(replacement.id);
+  const scheduled_end_restored = [];
+  for (const as_of of ["2031-01-01", "2099-01-01"]) {
+    scheduled_end_restored.push((await clearing.relations.list({ as_of })).items.map((r) => r.from_entity));
+  }
+  const rankedGraph = new SelfGraph(graph.store, {
+    namespace: `${graph.namespace}-scheduled-rank`,
+    schema: SUPERSEDE_SCHEMA,
+    contradiction: "supersede",
+  });
+  await rankedGraph.initialize();
+  await rankedGraph.insert.facts({
+    entities: [
+      { type: "Person", name: "Ann" },
+      { type: "Person", name: "Bob" },
+      { type: "Company", name: "Two" },
+    ],
+  });
+  const rankedOld = await rankedGraph.relations.create("person:ann", "WORKS_AT", "company:two", {
+    event_time: "2020-01-01",
+  });
+  await rankedGraph.relations.end(rankedOld.id, { at: "2099-01-01" });
+  await rankedGraph.insert.facts({
+    relations: [{ from_entity: "person:ann", type: "WORKS_AT", to_entity: "company:two", event_time: "2041-01-01" }],
+  });
+  const backdated = await rankedGraph.relations.create("person:bob", "WORKS_AT", "company:two", {
+    event_time: "2030-01-01",
+  });
+  const scheduled_rank = [];
+  for (const as_of of ["2031-01-01", "2042-01-01"]) {
+    scheduled_rank.push((await rankedGraph.relations.list({ as_of })).items.map((r) => r.from_entity));
+  }
+  await rankedGraph.relations.delete(backdated.id);
+  const shifted = await rankedGraph.insert.facts({
+    relations: [{ from_entity: "person:bob", type: "WORKS_AT", to_entity: "company:two", event_time: "2050-01-01" }],
+  });
+  const scheduled_warnings = shifted.warnings.map((w) => w.code);
+  await rankedGraph.relations.delete(shifted.relations[0]!.id);
+  const late = new SelfGraph(graph.store, {
+    namespace: `${graph.namespace}-late-end`,
+    schema: SUPERSEDE_SCHEMA,
+    contradiction: "supersede",
+  });
+  await late.initialize();
+  await late.insert.facts({
+    entities: [
+      { type: "Person", name: "Ann" },
+      { type: "Company", name: "One" },
+      { type: "Company", name: "Two" },
+    ],
+  });
+  const lateFirst = await late.relations.create("person:ann", "WORKS_AT", "company:one", { event_time: "2020-01-01" });
+  const lateSecond = await late.relations.create("person:ann", "WORKS_AT", "company:two", { event_time: "2030-01-01" });
+  const cutoff = await late.relations.end(lateFirst.id, { at: "2099-01-01" });
+  const late_end = [
+    (await late.relations.list({ as_of: "2031-01-01" })).items.map((r) => r.to_entity),
+    jsonIso(cutoff.invalidated_at!),
+  ];
+  await late.relations.delete(lateSecond.id);
+  for (const as_of of ["2031-01-01", "2099-01-01"]) {
+    late_end.push((await late.relations.list({ as_of })).items.map((r) => r.to_entity));
+  }
   for (const side of ["from", "to"] as const) {
     const strict = new SelfGraph(graph.store, {
       namespace: `${graph.namespace}-strict-${side}`,
@@ -9820,6 +9892,11 @@ export async function supersede(graph: SelfGraph): Promise<Record<string, unknow
     certified_history,
     corrected_start,
     corrected_too_late,
+    scheduled_end,
+    scheduled_end_restored,
+    scheduled_rank,
+    scheduled_warnings,
+    late_end,
     ended,
     ended_evidence,
     ended_same_millisecond,
