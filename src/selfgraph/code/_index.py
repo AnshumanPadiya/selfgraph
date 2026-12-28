@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from typing_extensions import Unpack
 
 from .. import _ops
+from .._execution import _store_call
 from .._redact import redacted_warning
 from .._serde import L_ENTITY, L_EVIDENCE, L_SOURCE_VERSION, decode_entity, now
 from .._telemetry import counted
@@ -529,6 +530,7 @@ class Code:
             result=result,
         )
 
+    @_store_call
     @counted("code.impact")
     async def impact(
         self,
@@ -580,6 +582,7 @@ class Code:
             keep=in_tests if tests else None,
         )
 
+    @_store_call
     @counted("code.change_impact")
     async def change_impact(
         self,
