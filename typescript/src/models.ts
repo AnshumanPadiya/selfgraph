@@ -1394,6 +1394,7 @@ export interface Readiness {
   error: string | null;
   error_code: string | null;
   has_schema: boolean;
+  tiers: Record<string, string>;
   counts: ReadinessCounts | null;
   lint: LintIssue[];
 }

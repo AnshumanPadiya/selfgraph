@@ -1928,6 +1928,7 @@ class Readiness(BaseModel):
     error: str | None = None
     error_code: str | None = None
     has_schema: bool
+    tiers: dict[str, str]
     counts: dict[str, int | dict[str, int]] | None = None
     lint: list[LintIssue] = Field(default_factory=list)
 

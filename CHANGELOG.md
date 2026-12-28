@@ -13,6 +13,7 @@ under Unreleased here.
 ### Added
 
 - `extraction="off"` on the graph stores texts with their passages and extracts nothing, to load many documents fast (#2085).
+- `readiness` and `check_readiness` report the graph's `tiers`, and the memory block that `selfgraph install` writes tells agents to check them before the first save (#1774).
 
 ### Changed
 

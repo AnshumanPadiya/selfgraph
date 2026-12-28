@@ -699,6 +699,13 @@ function suite(spec: StoreSpec): void {
     expect((await g.readiness()).lint.map((i) => i.code)).toContain("unsupported_fact");
   });
 
+  it("reports the tiers of the graph", async () => {
+    const plain = open();
+    expect((await plain.readiness()).tiers).toEqual(plain.tiers);
+    expect(plain.tiers.extraction).toBe("regex");
+    expect((await open({ llm: judge }).readiness()).tiers.extraction).toBe("llm");
+  });
+
   it("lints stored facts that break a schema added later", async () => {
     const g = open();
     const facts = {
@@ -1406,6 +1413,7 @@ describe("readiness of an unreachable store", () => {
     expect([report.ready, report.reachable, report.store]).toEqual([false, false, "Neo4jStore"]);
     expect([report.error_code, report.counts]).toEqual(["store_unreachable", null]);
     expect(report.error).toContain("127.0.0.1:1");
+    expect(report.tiers).toEqual(g.tiers);
     await g.close();
   });
 });
