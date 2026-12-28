@@ -10961,7 +10961,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "company:big-blue"
+     ]
     }
    ],
    [
@@ -10974,7 +10977,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "company:big-blue"
+     ]
     }
    ],
    [
@@ -10987,7 +10993,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "company:big-blue"
+     ]
     }
    ],
    [
@@ -11003,7 +11012,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "external_id"
+     "reason": "external_id",
+     "matched": [
+      "ticker=IBM"
+     ]
     }
    ],
    [
@@ -11019,7 +11031,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "external_id"
+     "reason": "external_id",
+     "matched": [
+      "ticker=IBM"
+     ]
     }
    ],
    [
@@ -11035,7 +11050,10 @@
     {
      "target_id": "company:big-blue",
      "confidence": 1.0,
-     "reason": "external_id"
+     "reason": "external_id",
+     "matched": [
+      "ticker=IBM"
+     ]
     }
    ],
    [
@@ -11051,7 +11069,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11067,7 +11086,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11083,7 +11103,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11096,7 +11117,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "ibm labs",
+      "IBM Labs"
+     ]
     }
    ],
    [
@@ -11109,7 +11134,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "ibm labs",
+      "IBM Labs"
+     ]
     }
    ],
    [
@@ -11122,7 +11151,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "ibm labs",
+      "IBM Labs"
+     ]
     }
    ],
    [
@@ -11138,7 +11171,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "IBM Research",
+      "IBM Research"
+     ]
     }
    ],
    [
@@ -11154,7 +11191,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "IBM Research",
+      "IBM Research"
+     ]
     }
    ],
    [
@@ -11170,7 +11211,11 @@
     {
      "target_id": "company:ibm-research",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "IBM Research",
+      "IBM Research"
+     ]
     }
    ],
    [
@@ -11183,7 +11228,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11196,7 +11242,11 @@
     {
      "target_id": "person:jonathan-smith",
      "confidence": 0.9714285714285714,
-     "reason": "similarity"
+     "reason": "similarity",
+     "matched": [
+      "Jonathon Smith",
+      "Jonathan Smith"
+     ]
     }
    ],
    [
@@ -11209,7 +11259,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11222,7 +11273,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11235,7 +11287,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11248,7 +11301,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11261,7 +11315,11 @@
     {
      "target_id": "person:jonathan-smith",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonathan Smith",
+      "Jonathan Smith"
+     ]
     }
    ],
    [
@@ -11274,7 +11332,11 @@
     {
      "target_id": "person:jonathan-smith",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonathan Smith",
+      "Jonathan Smith"
+     ]
     }
    ],
    [
@@ -11287,7 +11349,11 @@
     {
      "target_id": "person:jonathan-smith",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonathan Smith",
+      "Jonathan Smith"
+     ]
     }
    ],
    [
@@ -11300,7 +11366,11 @@
     {
      "target_id": "person:a",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Sam",
+      "Sam"
+     ]
     }
    ],
    [
@@ -11313,7 +11383,11 @@
     {
      "target_id": "person:a",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Sam",
+      "Sam"
+     ]
     }
    ],
    [
@@ -11326,7 +11400,11 @@
     {
      "target_id": "person:a",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Sam",
+      "Sam"
+     ]
     }
    ],
    [
@@ -11339,7 +11417,11 @@
     {
      "target_id": "person:zoe",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2",
+      "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3"
+     ]
     }
    ],
    [
@@ -11352,7 +11434,11 @@
     {
      "target_id": "person:zoe",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2",
+      "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3"
+     ]
     }
    ],
    [
@@ -11365,7 +11451,11 @@
     {
      "target_id": "person:zoe",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2",
+      "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3"
+     ]
     }
    ],
    [
@@ -11378,7 +11468,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11391,7 +11482,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11404,7 +11496,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11418,7 +11511,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11432,7 +11526,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11446,7 +11541,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11459,7 +11555,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11472,7 +11569,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11485,7 +11583,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11498,7 +11597,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11511,7 +11611,11 @@
     {
      "target_id": "person:employee1",
      "confidence": 0.98,
-     "reason": "similarity"
+     "reason": "similarity",
+     "matched": [
+      "Employee 1",
+      "Employee1"
+     ]
     }
    ],
    [
@@ -11524,7 +11628,11 @@
     {
      "target_id": "person:employee1",
      "confidence": 0.98,
-     "reason": "similarity"
+     "reason": "similarity",
+     "matched": [
+      "Employee 1",
+      "Employee1"
+     ]
     }
    ],
    [
@@ -11537,7 +11645,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11550,7 +11659,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11563,7 +11673,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11576,7 +11687,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11589,7 +11701,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11602,7 +11715,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11615,7 +11729,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11628,7 +11743,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11641,7 +11757,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11654,7 +11771,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11667,7 +11785,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11680,7 +11799,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11693,7 +11813,10 @@
     {
      "target_id": "product:model-a",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "product:model-a"
+     ]
     }
    ],
    [
@@ -11706,7 +11829,10 @@
     {
      "target_id": "product:model-a",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "product:model-a"
+     ]
     }
    ],
    [
@@ -11719,7 +11845,10 @@
     {
      "target_id": "product:model-a",
      "confidence": 1.0,
-     "reason": "id"
+     "reason": "id",
+     "matched": [
+      "product:model-a"
+     ]
     }
    ],
    [
@@ -11732,7 +11861,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "robert johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11745,7 +11878,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "robert johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11758,7 +11895,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "robert johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11771,7 +11912,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11784,7 +11926,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11797,7 +11940,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11813,7 +11957,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11829,7 +11974,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11845,7 +11991,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11861,7 +12008,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Robert Johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11877,7 +12028,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Robert Johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11893,7 +12048,11 @@
     {
      "target_id": "person:robert-johnson",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Robert Johnson",
+      "Robert Johnson"
+     ]
     }
    ],
    [
@@ -11906,7 +12065,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11919,7 +12079,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11932,7 +12093,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11945,7 +12107,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11958,7 +12121,11 @@
     {
      "target_id": "person:jonathan-smithers",
      "confidence": 0.9764705882352941,
-     "reason": "similarity"
+     "reason": "similarity",
+     "matched": [
+      "Jonathon Smithers",
+      "Jonathan Smithers"
+     ]
     }
    ],
    [
@@ -11971,7 +12138,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11984,7 +12152,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -11997,7 +12166,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -12010,7 +12180,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -12026,7 +12197,11 @@
     {
      "target_id": "person:jonny",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonny S",
+      "Jonny S"
+     ]
     }
    ],
    [
@@ -12042,7 +12217,11 @@
     {
      "target_id": "person:jonny",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonny S",
+      "Jonny S"
+     ]
     }
    ],
    [
@@ -12058,7 +12237,11 @@
     {
      "target_id": "person:jonny",
      "confidence": 0.95,
-     "reason": "alias"
+     "reason": "alias",
+     "matched": [
+      "Jonny S",
+      "Jonny S"
+     ]
     }
    ],
    [
@@ -12071,7 +12254,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -12084,7 +12268,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ],
    [
@@ -12097,7 +12282,8 @@
     {
      "target_id": null,
      "confidence": 0.0,
-     "reason": "no_match"
+     "reason": "no_match",
+     "matched": []
     }
    ]
   ],
