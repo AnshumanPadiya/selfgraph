@@ -4459,15 +4459,25 @@ export async function requireMaxCount(
  * @param at (Date): when the version ceased to be valid.
  * @param known (Date): when the retirement is written, for reads with known_at.
  * @param inPlace (boolean): rewrite an already retired version under its own revision instead of adding one.
+ * @param judged (boolean): mark the retirement as made by the LLM contradiction judge.
  * @return (EdgeRow): the edge row with its version retired.
  */
-function retiredEdge(edge: EdgeRow, by: string | null, at: Date, known: Date, inPlace = false): EdgeRow {
+function retiredEdge(
+  edge: EdgeRow,
+  by: string | null,
+  at: Date,
+  known: Date,
+  inPlace = false,
+  judged = false,
+): EdgeRow {
+  const { invalidated_reason: _, ...kept } = edge.props;
   const props: Record<string, unknown> = {
-    ...edge.props,
+    ...kept,
     is_current: false,
     invalidated_at: toIso(at),
     invalidated_by: by,
     invalidated_known_at: toIso(known),
+    ...(judged ? { invalidated_reason: "judge" } : {}),
   };
   if (!edge.props.is_current && !inPlace) {
     props.revision = (edge.props.revision as number) + 1;
@@ -4587,6 +4597,7 @@ export async function rivalRelations(
  * @param retirements (Iterable<readonly [EdgeRow, string | null, Date]>): each current edge row with what retired it
  * (a relation or source version id, or null for an end) and when.
  * @param known (Date): the timestamp of the write that retires them.
+ * @param judged (boolean): mark the retirements as made by the LLM contradiction judge.
  * @return (Relation[]): the retired versions.
  */
 export async function retireRelations(
@@ -4594,10 +4605,11 @@ export async function retireRelations(
   ns: string,
   retirements: Iterable<readonly [EdgeRow, string | null, Date]>,
   known: Date,
+  judged = false,
 ): Promise<Relation[]> {
   const gone = new Map<string, EdgeRow>();
   for (const [edge, by, at] of retirements) {
-    if (!gone.has(idOf(edge.props))) gone.set(idOf(edge.props), retiredEdge(edge, by, at, known));
+    if (!gone.has(idOf(edge.props))) gone.set(idOf(edge.props), retiredEdge(edge, by, at, known, false, judged));
   }
   const rows: EdgeWrite[] = [...gone.values()].map((e) => [e.type, e.from_id, e.to_id, e.props]);
   precheckEdges(runner, ns, L_ENTITY, L_ENTITY, rows);
@@ -5249,6 +5261,7 @@ export async function upsertRelations(
           invalidated_at: live ? null : prev.invalidated_at,
           invalidated_by: live ? null : prev.invalidated_by,
           invalidated_known_at: live ? null : prev.invalidated_known_at,
+          invalidated_reason: live ? null : prev.invalidated_reason,
         });
       }
       edge = { ...edge, props };
@@ -5690,6 +5703,7 @@ export async function updateRelations(
       invalidated_at: current.invalidated_at,
       invalidated_by: current.invalidated_by,
       invalidated_known_at: current.invalidated_known_at,
+      invalidated_reason: current.invalidated_reason,
     });
     if (current.is_current) {
       const retired = { ...stored.get(rid)!.props, ...certifications(current, createdAt), is_current: false };
@@ -6047,6 +6061,23 @@ async function scheduledPage<T extends Relation | Preference>(
   return page.slice(window.skip, window.skip + window.limit);
 }
 
+const SKEW_MS = 60_000;
+
+/**
+ * Reject a reference time more than one minute ahead of now, allowing for clock skew.
+ *
+ * @param name (string): the argument name for the error message.
+ * @param at (Date): the reference time.
+ * @param action (string): what the operation does relative to the time, for the error message.
+ */
+export function requireNotFuture(name: string, at: Date, action: string): void {
+  if (at.getTime() > Date.now() + SKEW_MS) {
+    throw new ValidationError(`${name} ${jsonIso(at)} is in the future; ${action} a past or present time`, {
+      field: name,
+    });
+  }
+}
+
 /**
  * Parse as_of, known_at, and a valid_from to valid_to range, reading a time with no offset as UTC; known_at alone sets both.
  *
@@ -6057,6 +6088,7 @@ async function scheduledPage<T extends Relation | Preference>(
  * @param validFrom (unknown): the inclusive start of an event-time range, in the same forms, or null.
  * @param validTo (unknown): the exclusive end of the range, or null.
  * @param validMode (unknown): "overlaps" (or null) to match versions valid at some time in the range, "starts" to match those that took effect in it.
+ * @param stored (boolean): knownAt is a stored write time, which may be ahead of this machine's clock.
  * @return (AsOf | null): the times to read at, or null to read the current graph.
  */
 export function parseAsOf(
@@ -6065,10 +6097,12 @@ export function parseAsOf(
   validFrom: unknown = null,
   validTo: unknown = null,
   validMode: unknown = "overlaps",
+  stored = false,
 ): AsOf | null {
   const at = now();
   const valid = parseTime(asOf, "as_of", at);
   const parsedKnown = parseTime(knownAt, "known_at", at);
+  if (parsedKnown !== null && !stored) requireNotFuture("known_at", parsedKnown, "read what the graph knew at");
   const known = isRelativeTime(knownAt) ? parsedKnown : endOfMilli(parsedKnown);
   const start = parseTime(validFrom, "valid_from", at);
   const end = parseTime(validTo, "valid_to", at);
@@ -6225,7 +6259,13 @@ export function versionAsOf<T extends Relation | Preference>(versions: Iterable<
   const update: Partial<Relation> = { is_current: picked.revision === ordered.at(-1)!.revision };
   if ((held.invalidated_at ?? null) !== null) {
     if (knownBy(held.invalidated_known_at ?? null, asOf.known)) update.is_current = false;
-    else Object.assign(update, { invalidated_at: null, invalidated_by: null, invalidated_known_at: null });
+    else
+      Object.assign(update, {
+        invalidated_at: null,
+        invalidated_by: null,
+        invalidated_known_at: null,
+        invalidated_reason: null,
+      });
   }
   if (held.certifications !== undefined) {
     const known = epochMicros(asOf.known);
@@ -6301,6 +6341,7 @@ function retiredAsOf<T extends Relation | Preference>(versions: readonly T[], as
     invalidated_at: retirement.invalidated_at,
     invalidated_by: retirement.invalidated_by,
     invalidated_known_at: retirement.invalidated_known_at,
+    invalidated_reason: retirement.invalidated_reason,
   };
 }
 
