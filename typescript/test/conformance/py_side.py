@@ -2224,6 +2224,18 @@ def code_parse():
     """
     from dataclasses import asdict
 
+    def plain(value):
+        """Turn the sets of a parsed Go file into sorted lists.
+
+        @param value (object): a value from asdict.
+        @return (object): the value with JSON types only.
+        """
+        if isinstance(value, dict):
+            return {k: plain(v) for k, v in value.items()}
+        if isinstance(value, (set, frozenset)):
+            return sorted(value)
+        return [plain(v) for v in value] if isinstance(value, (list, tuple)) else value
+
     sources = [("m.py", text) for text in CODE_PARSE_SOURCES] + CODE_PARSE_FILES
     files = [parse_file(SourceFile(0, path, path, language_for(path)["id"], text)) for path, text in sources]
     return {
@@ -2242,6 +2254,7 @@ def code_parse():
                 "references": [asdict(r) for r in f.references],
                 "notices": [n.model_dump() for n in f.notices],
                 "id": f.id,
+                **({"go": plain(asdict(f.go))} if f.go is not None else {}),
             }
             for f in files
         ],
@@ -2296,6 +2309,7 @@ CALLBACKS_FIXTURE = CODE_FIXTURE + "-callbacks"
 CPP_FIXTURE = CODE_FIXTURE + "-cpp"
 SCRIPTS_FIXTURE = CODE_FIXTURE + "-ruby-php"
 GO_FIXTURE = CODE_FIXTURE + "-go"
+GO_METHODS_FIXTURE = CODE_FIXTURE + "-go-methods"
 RUST_FIXTURE = CODE_FIXTURE + "-rust"
 JVM_FIXTURE = CODE_FIXTURE + "-jvm"
 SCALA_CSHARP_FIXTURE = CODE_FIXTURE + "-scala-csharp"
@@ -9534,6 +9548,8 @@ async def main():
             result = await code_graph(graph, SCRIPTS_FIXTURE)
         elif cmd == "code_go":
             result = await code_graph(graph, GO_FIXTURE)
+        elif cmd == "code_go_methods":
+            result = await code_graph(graph, GO_METHODS_FIXTURE)
         elif cmd == "code_rust":
             result = await code_graph(graph, RUST_FIXTURE)
         elif cmd == "code_jvm":
