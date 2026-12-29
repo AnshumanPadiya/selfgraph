@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 
 import type { GraphAccess } from "./access.js";
 import { type Chunking, chunkSizes, requireChunking } from "./chunking.js";
-import { currentVersions, retiredNotes } from "./code/index.js";
+import { heldSources, retiredNotes } from "./code/index.js";
 import { judgeContradictions } from "./contradiction.js";
 import { ExtractionError, errorMessage, SelfGraphError, ValidationError } from "./errors.js";
 import { NERExtractor, NoExtractor } from "./extraction/basic.js";
@@ -1507,7 +1507,7 @@ export class Insert {
         moved_from: from,
       });
     const blank = given.filter((sourceId) => !pyStrip(ids.normalizeSourceText(sources[sourceId]!)));
-    const held = blank.length ? await this.graph.read((store, ns) => currentVersions(store, ns, blank)) : new Map();
+    const held = blank.length ? await this.graph.read((store, ns) => heldSources(store, ns, blank)) : new Set();
     let digests = new Map<string, string>();
     let single = new Map<string, Props>();
     for (const [index, sourceId] of given.entries()) {
@@ -1618,8 +1618,7 @@ export class Insert {
         const message = `remove_missing retired nothing: folder ${pyRepr(key)} was synced from ${other}, which still exists, not from ${path}`;
         warnings.push(insertWarning("folder_conflict", message));
       }
-      const live =
-        other === null ? await this.graph.read((store, ns) => currentVersions(store, ns, missing)) : new Map();
+      const live = other === null ? await this.graph.read((store, ns) => heldSources(store, ns, missing)) : new Set();
       for (const sourceId of missing.filter((id) => live.has(id))) {
         await this.removeSynced(sourceId, synced, warnings, active, textOptions.contradiction, dryRun);
       }
