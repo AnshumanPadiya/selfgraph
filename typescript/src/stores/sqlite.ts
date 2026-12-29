@@ -1210,11 +1210,8 @@ export class SQLiteStore extends AutoCommitStore implements GraphStore {
       for (let i = 0; i < ids.length; i += BATCH) {
         const batch = ids.slice(i, i + BATCH);
         const m = marks(batch);
-        this.write(`DELETE FROM edges WHERE ns = ? AND (from_id IN (${m}) OR to_id IN (${m}))`, [
-          ns,
-          ...batch,
-          ...batch,
-        ]);
+        for (const end of ["from_id", "to_id"])
+          this.write(`DELETE FROM edges WHERE ns = ? AND ${end} IN (${m})`, [ns, ...batch]);
         this.write(`DELETE FROM nodes WHERE ns = ? AND id IN (${m})`, [ns, ...batch]);
         if (this.termed) this.dropTerms(ns, batch);
       }
@@ -1388,8 +1385,9 @@ export class SQLiteStore extends AutoCommitStore implements GraphStore {
   }
 
   async deleteEdgesTouchingByType(ns: string, _label: string, id: string, type: string): Promise<void> {
-    await this.atomic(() =>
-      this.write("DELETE FROM edges WHERE ns = ? AND etype = ? AND (from_id = ? OR to_id = ?)", [ns, type, id, id]),
-    );
+    await this.atomic(() => {
+      for (const end of ["from_id", "to_id"])
+        this.write(`DELETE FROM edges WHERE ns = ? AND etype = ? AND ${end} = ?`, [ns, type, id]);
+    });
   }
 }
