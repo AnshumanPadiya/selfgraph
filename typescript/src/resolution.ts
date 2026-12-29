@@ -3144,6 +3144,7 @@ export async function mergeEntities(
     source_diff: null,
     status: "unchanged",
     outcomes: noOutcomes(),
+    usage: null,
   };
   if (contradiction === "warn") await warnConflicts(runner, ns, [result], sourceId, caps);
   return dryRun ? { ...result, entities: [survivor], relations: [], preferences: [] } : result;
