@@ -216,6 +216,75 @@ def test_a_falkordb_write_stops_once_its_lease_is_not_renewed(monkeypatch):
         assert sent == ["CREATE (:First)", "CREATE (:After)"]
 
 
+def test_a_falkordb_write_drains_its_last_renewal_before_it_frees_the_lease(monkeypatch):
+    monkeypatch.setattr("selfgraph.stores.falkordb._WRITE_LEASE_MS", 600)
+    seen, paused = [], threading.Event()
+
+    async def execute_command(command, *args):
+        if command == "SET":
+            seen.append("take")
+            return "OK"
+        if "del" in args[0]:
+            seen.append("free")
+            return 1
+        seen.append("renew_start")
+
+        def answer_the_reply_already_owed():
+            paused.wait(5)
+            seen.append("renew_end")
+
+        await asyncio.to_thread(answer_the_reply_already_owed)
+        return 1
+
+    def answer_the_paused_renewal():
+        deadline = time.monotonic() + 0.5
+        while "free" not in seen and time.monotonic() < deadline:
+            time.sleep(0.005)
+        paused.set()
+
+    store = _busy_falkordb(monkeypatch)
+    store._db.connection = types.SimpleNamespace(execute_command=execute_command)
+    threading.Thread(target=answer_the_paused_renewal, daemon=True).start()
+
+    async def write():
+        async with store._hold_writers():
+            while "renew_start" not in seen:
+                await asyncio.sleep(0.005)
+
+    try:
+        run(write())
+    finally:
+        paused.set()
+    assert seen == ["take", "renew_start", "renew_end", "free"]
+
+
+def test_a_falkordb_write_frees_its_lease_when_the_renewal_reply_lags_past_the_drain(monkeypatch):
+    monkeypatch.setattr("selfgraph.stores.falkordb._WRITE_LEASE_MS", 600)
+    seen = []
+
+    async def execute_command(command, *args):
+        if command == "SET":
+            seen.append("take")
+            return "OK"
+        if "del" in args[0]:
+            seen.append("free")
+            return 1
+        seen.append("renew_start")
+        await asyncio.sleep(5)
+        return 1
+
+    store = _busy_falkordb(monkeypatch)
+    store._db.connection = types.SimpleNamespace(execute_command=execute_command)
+
+    async def write():
+        async with store._hold_writers():
+            while "renew_start" not in seen:
+                await asyncio.sleep(0.005)
+
+    run(write())
+    assert seen == ["take", "renew_start", "free"]
+
+
 class _PreferenceGraph:
     def __init__(self, drop=None):
         """A stand-in graph holding one preference, with floats at 15 digits like FalkorDB's replies.
