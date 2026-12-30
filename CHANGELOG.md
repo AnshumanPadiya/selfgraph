@@ -70,6 +70,7 @@ under Unreleased here.
 - `search` and `retrieve` rank a passage that is about the subject of a query above one that only names it: a repeated word counts more, and scores of passages change (#2167).
 - `retrieve` quotes later passages as extracts, so more sources fit: after the first 30% of `budget_tokens`, a long passage is cut to its best run of whole sentences. The `text`, `start_offset`, and `end_offset` of its record cover only the extract. `max_passages` is 40 by default, and a `reranker=` gets as many. Filler words of a question count less when passages are scored (#2183).
 - A preference that comes back after `sources.erase` deletes the opposite stance that superseded it starts from its own start again, not from the time of the erase, so `as_of` reads have no gap (#1978).
+- `export obsidian` in TypeScript refuses a note whose link leads out of the vault through another link, as Python does (#2239).
 
 ## 0.4.0
 
