@@ -5679,6 +5679,7 @@ async def write(graph):
     out["retrieval_superseded"] = await superseded_context(graph)
     out["retrieval_plural_seeds"] = await plural_seeds(graph)
     out["retrieval_weak_seeds"] = await weak_seeds(graph)
+    out["retrieval_unused_relation_terms"] = await unused_relation_terms(graph)
     out["search"] = await search_hits(graph)
     property_order = SelfGraph(store=graph.store, namespace=f"{graph.namespace}_property_order")
     await property_order.insert.facts(
@@ -7484,8 +7485,31 @@ async def weak_seeds(graph):
         result = await g.retrieve("Quartz outage", strategy=strategy, max_nodes=9, budget_tokens=80)
         out[strategy] = {"entities": [e.id for e in result.subgraph.entities], "context": result.context}
         out[f"{strategy}_all"] = (await g.retrieve("Quartz outage", strategy=strategy)).context
+        for query in ("NEEDS", "what cites or lists a report"):
+            typed = await g.retrieve(query, strategy=strategy)
+            out[f"{strategy} {query}"] = [[[s.id, s.score] for s in typed.seeds], typed.context]
     await g.entities.create("listItems", "Thing", aliases=["item lister"])
     out["type_words"] = (await g.retrieve("things about an outage", max_nodes=6)).context
+    return out
+
+
+async def unused_relation_terms(graph):
+    """Retrieve now and as of a time by a schema term of a relation type before and after a relation of it is stored.
+
+    @param graph (SelfGraph): the conformance graph, whose store holds a separate namespace for this case.
+    @return (list): the seed ids and scores and the context of each read.
+    """
+    settles = {"type": "SETTLES", "synonyms": ["payments"], "from": {"types": ["Person"]}, "to": {"types": ["Item"]}}
+    g = SelfGraph(store=graph.store, namespace=f"{graph.namespace}_unused", schema={"relations": [settles]})
+    entities = [("Service", "Payment API"), ("Person", "Ann"), ("Item", "Boat")]
+    await g.insert.facts({"entities": [{"type": kind, "name": name} for kind, name in entities]})
+    out = []
+    for rtype in ("OWNS", "SETTLES"):
+        await g.relations.create("person:ann", rtype, "item:boat")
+        for query in ("who owns payments", "payments", "zebra"):
+            for as_of in (None, "2100-01-01"):
+                result = await g.retrieve(query, as_of=as_of)
+                out.append([[[s.id, s.score] for s in result.seeds], result.context])
     return out
 
 
@@ -7515,6 +7539,7 @@ async def plural_seeds(graph):
         "which engineer",
         "statuses",
         "ромашки",
+        "OWNS",
     ]
     out = {}
     for query in queries:
