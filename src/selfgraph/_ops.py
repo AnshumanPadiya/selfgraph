@@ -7378,28 +7378,39 @@ def version_as_of(versions: Iterable[_Version], as_of: AsOf) -> _Version | None:
     return picked.model_copy(update=update)
 
 
-def version_in(versions: list[_Version], as_of: AsOf) -> _Version | None:
+def _outranked(version: _Version, rivals: Iterable[Sequence[_Version]], at: AsOf) -> bool:
+    """Report whether an opposite stance valid at the same time started after this one, or was written after it.
+
+    @param version (Relation | Preference): the version valid at that time.
+    @param rivals (Iterable[Sequence[Relation | Preference]]): every version of each stance that ever retired it.
+    @param at (AsOf): the valid time, and the time the graph knew it by.
+    @return (bool): True when the opposite stance holds instead.
+    """
+    held = (version_as_of(group, at) for group in rivals)
+    rank = (effective_time(version), version.created_at)
+    return any(rival is not None and (effective_time(rival), rival.created_at) > rank for rival in held)
+
+
+def version_in(versions: Sequence[_Version], as_of: AsOf, rivals: Sequence[Sequence[_Version]] = ()) -> _Version | None:
     """Pick the last version valid at some time in as_of.window, or with window.starts the last that took effect in it.
 
-    @param versions (list[Relation | Preference]): every version of one relation or preference.
+    @param versions (Sequence[Relation | Preference]): every version of one relation or preference.
     @param as_of (AsOf): the range, and the time the graph knew it by.
+    @param rivals (Sequence[Sequence[Relation | Preference]]): every version of each opposite stance that retired it;
+        a time one of them holds instead does not count.
     @return (Relation | Preference | None): the matching version, or None.
     """
     start, end, starts = as_of.window or Window(None, None)
-    times = sorted(
-        {
-            t
-            for t in (
-                effective_time(_as_known(v, as_of.known)) for v in versions if _known_by(v.created_at, as_of.known)
-            )
-            if (start is None or t >= start) and (end is None or t < end)
-        }
-    )
+    known = [_as_known(v, as_of.known) for v in versions if _known_by(v.created_at, as_of.known)]
+    changes = [effective_time(v) for v in known] + [v.invalidated_at for group in rivals for v in group]
+    times = sorted({t for t in changes if t is not None and (start is None or t >= start) and (end is None or t < end)})
     found = None
     for t in times if starts or start is None else [start, *times]:
-        version = version_as_of(versions, AsOf(t, as_of.known))
-        if version is not None and (not starts or effective_time(version) == t):
-            found = version
+        at = AsOf(t, as_of.known)
+        version = version_as_of(versions, at)
+        if version is None or (starts and effective_time(version) != t) or _outranked(version, rivals, at):
+            continue
+        found = version
     return found
 
 
@@ -7425,6 +7436,38 @@ def _pick_as_of(edges: list[dict], decode: Callable[[dict], Any], as_of: AsOf, r
         if version is not None:
             picked.append(version)
     return picked
+
+
+async def _stances_as_of(runner: GraphPrimitives, ns: str, edges: list[dict], as_of: AsOf) -> list[Preference]:
+    """Pick the preferences valid at a point in time or in a range, leaving out the times an opposite stance holds.
+
+    A later statement can move the start of a stance back past the end it gave the opposite one, which keeps that end.
+    Of two opposite stances valid at one time, the one that started later holds.
+
+    @param runner (GraphPrimitives): graph runner.
+    @param ns (str): namespace.
+    @param edges (list[dict]): every version of the preferences to pick from.
+    @param as_of (AsOf): the valid time or range, and the time the graph knew it by.
+    @return (list[Preference]): the preferences valid then, in read order.
+    """
+    versions: dict[str, list[Preference]] = {}
+    for edge in edges:
+        versions.setdefault(edge["props"]["id"], []).append(_preference_of(edge))
+    picked = _pick_as_of(edges, _preference_of, as_of)
+    retirers = {p.id: {v.invalidated_by for v in versions[p.id] if v.invalidated_by is not None} for p in picked}
+    unread = sorted(set().union(*retirers.values()) - versions.keys())
+    found = await _relation_versions(runner, ns, unread, "preference") if unread else {}
+    held = versions | {pid: [_preference_of(edge) for edge in group] for pid, group in found.items()}
+    kept = []
+    for pref in picked:
+        rivals = [held[rid] for rid in sorted(retirers[pref.id]) if rid in held]
+        if as_of.window is not None and rivals:
+            shown = version_in(versions[pref.id], as_of, rivals)
+        else:
+            shown = None if _outranked(pref, rivals, as_of) else pref
+        if shown is not None:
+            kept.append(shown)
+    return kept
 
 
 def _retired_as_of(versions: list[_Version], as_of: AsOf) -> _Version | None:
@@ -7679,7 +7722,7 @@ async def preferences_as_of(runner: GraphPrimitives, ns: str, as_of: AsOf | None
         return with_scheduled(await _paged(fetch, page=_BATCH), as_of, Preference)
     fetch = partial(runner.match_edges, ns, from_label=L_PROFILE, to_label=None)
     edges = [e for e in await _paged(fetch) if _is_preference_type(e["type"])]
-    return _pick_as_of(edges, _preference_of, asked)
+    return await _stances_as_of(runner, ns, edges, asked)
 
 
 async def delete_relation(
@@ -10320,7 +10363,10 @@ async def get_preference(runner: GraphPrimitives, ns: str, pid: str, at: AsOf | 
     """
     _ids._require_str("preference id", pid, "id")
     if at is not None and (at.scheduled is None or pid in at.scheduled):
-        return version_as_of(map(_preference_of, await _typed_edge_versions(runner, ns, pid, _is_preference_type)), at)
+        edges = await _typed_edge_versions(runner, ns, pid, _is_preference_type)
+        if at.scheduled is not None:
+            return version_as_of(map(_preference_of, edges), at)
+        return next(iter(await _stances_as_of(runner, ns, edges, at)), None)
     edge = await runner.get_current_edge(ns, pid)
     if edge is None or not _is_preference_type(edge["type"]):
         return None
@@ -11158,7 +11204,7 @@ async def list_preferences(
         return await _scheduled_page(fetch, _preference_of, at, Preference, keep, skip=skip, limit=limit, after=after)
     if at is not None:
         edges = [e for e in await _paged(fetch, page=_BATCH) if _is_preference_type(e["type"])]
-        return _pick_as_of(edges, _preference_of, at)[skip : skip + limit]
+        return (await _stances_as_of(runner, ns, edges, at))[skip : skip + limit]
     return [_preference_of(r) for r in await fetch(skip=skip, limit=limit)]
 
 
